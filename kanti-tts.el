@@ -69,7 +69,7 @@ The same number always gives the same sound."
 (defvar kanti-tts--process nil "The process that speaks now.")
 
 (defun kanti-tts--program ()
-  "Return the voice program or signal an error that says what to do."
+  "Return the voice program, or signal an error with the way to get it."
   (let* ((arm (string-match-p "\\`\\(aarch64\\|arm64\\)" system-configuration))
          (own (expand-file-name
                (pcase system-type
@@ -98,7 +98,7 @@ The same number always gives the same sound."
    (t (user-error "No sound player found.  Set `kanti-tts-player'"))))
 
 (defun kanti-tts--pieces (text)
-  "Cut TEXT into pieces of whole sentences, so a long text starts at once."
+  "Cut TEXT into pieces of whole sentences, for a quick start."
   (let (pieces)
     (with-temp-buffer
       (insert (string-trim (replace-regexp-in-string "[ \t\n\r\f]+" " " text)))
@@ -121,7 +121,7 @@ The same number always gives the same sound."
           (and kanti-tts-seed (list "--seed" (number-to-string kanti-tts-seed)))))
 
 (defun kanti-tts--run (command wav next)
-  "Run COMMAND, then call NEXT.  Delete WAV if it goes wrong."
+  "Run COMMAND, then call NEXT.  Delete WAV on an error."
   (let ((errors (generate-new-buffer " *kanti-tts*"))
         (coding-system-for-write (kanti-tts--coding)))
     (setq kanti-tts--process
@@ -226,7 +226,7 @@ The same number always gives the same sound."
   (setq kanti-tts--compilation-start (float-time)))
 
 (defun kanti-tts--compilation-finish (buffer status)
-  "Say how the compilation in BUFFER went.  STATUS is what Emacs says of it."
+  "Say how the compilation in BUFFER went.  STATUS is the text from Emacs."
   (let* ((start (buffer-local-value 'kanti-tts--compilation-start buffer))
          (seconds (if start (- (float-time) start) 0)))
     ;; Grep and friends also run as compilations: only speak for real ones.
