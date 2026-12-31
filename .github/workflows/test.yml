@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
           pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=out rate=24000 channels=1 format=s16le; pactl set-default-sink out
-          parec -d out.monitor --raw --format=s16le --rate=24000 --channels=1 > /tmp/emacs.raw & sleep 1
+          parec --latency-msec=30 -d out.monitor --raw --format=s16le --rate=24000 --channels=1 > /tmp/emacs.raw & sleep 1
       - run: |
           emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile kanti-tts.el && rm kanti-tts.elc
           emacs -Q --batch -L . -l cl-lib -l test/kanti-tts-test.el -f ert-run-tests-batch-and-exit

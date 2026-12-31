@@ -35,6 +35,8 @@
 (declare-function flycheck-overlay-errors-at "flycheck" (pos))
 (declare-function flycheck-error-message "flycheck" (err))
 
+(defvar w32-ansi-code-page)
+
 (defgroup kanti-tts nil
   "Speak text with a small offline voice."
   :group 'multimedia
@@ -153,7 +155,7 @@ The same number always gives the same sound."
 
 (defun kanti-tts--coding ()
   "Return how a program gets its arguments: Windows wants its own code page."
-  (if (eq system-type 'windows-nt) locale-coding-system 'utf-8))
+  (if (boundp 'w32-ansi-code-page) (intern (format "cp%d" w32-ansi-code-page)) 'utf-8))
 
 ;;;###autoload
 (defun kanti-tts-speak (text)
