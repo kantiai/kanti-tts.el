@@ -50,7 +50,7 @@ jobs:
           Expand-Archive $env:RUNNER_TEMP\e.zip $env:RUNNER_TEMP\e
           $e = (Get-ChildItem $env:RUNNER_TEMP\e -Recurse -Filter emacs.exe | Select-Object -First 1).FullName
           & $e -Q --batch -L . -l kanti-tts --eval "(progn (princ (list locale-coding-system system-configuration (kanti-tts--program))) (dolist (n '(1 2)) (let ((f (expand-file-name (if (= n 1) (string ?a ?. ?w) (string ?a 235 ?. ?w))))) (kanti-tts-write-wav (symbol-name 'coffee) f) (princ (list f (file-exists-p f) (file-attribute-size (file-attributes f)))))))"
-          Get-ChildItem . -Filter *.w | Format-Table Name, Length
+          Get-ChildItem . -Filter *.w | Format-Table Name, Length | Out-String
           & (Get-ChildItem $env:RUNNER_TEMP\e -Recurse -Filter emacs.exe | Select-Object -First 1).FullName -Q --batch -L . -l cl-lib -l test\kanti-tts-test.el -l test\windows.el
   picture:
     runs-on: ubuntu-24.04
