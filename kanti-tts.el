@@ -121,8 +121,7 @@ The same number always gives the same sound."
 (defun kanti-tts--run (command wav next)
   "Run COMMAND, then call NEXT.  Delete WAV if it goes wrong."
   (let ((errors (generate-new-buffer " *kanti-tts*"))
-        (coding-system-for-write 'utf-8)
-        (locale-coding-system 'utf-8))
+        (coding-system-for-write (kanti-tts--coding)))
     (setq kanti-tts--process
           (make-process
            :name "kanti-tts" :command command :buffer errors :connection-type 'pipe :noquery t
@@ -152,6 +151,10 @@ The same number always gives the same sound."
                                           (delete-file wav)
                                           (kanti-tts--next))))))))
 
+(defun kanti-tts--coding ()
+  "Return how a program gets its arguments: Windows wants its own code page."
+  (if (eq system-type 'windows-nt) locale-coding-system 'utf-8))
+
 ;;;###autoload
 (defun kanti-tts-speak (text)
   "Speak TEXT.  Emacs stays free while it speaks."
@@ -173,7 +176,7 @@ The same number always gives the same sound."
   (setq file (expand-file-name file))
   (when (string-empty-p (string-trim text)) (user-error "There is no text to speak"))
   (with-temp-buffer
-    (let* ((coding-system-for-write 'utf-8)
+    (let* ((coding-system-for-write (kanti-tts--coding))
            (command (kanti-tts--command (string-trim text) file))
            (status (apply #'call-process (car command) nil t nil (cdr command))))
       (unless (eq status 0)
