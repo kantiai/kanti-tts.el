@@ -1,0 +1,63 @@
+name: Test in the real Emacs
+on:
+  push: { paths-ignore: ["*.md", "*.png"] }
+  workflow_dispatch:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, emacs: "27.2" }
+          - { os: ubuntu-24.04, emacs: "28.2" }
+          - { os: ubuntu-24.04, emacs: "29.4" }
+          - { os: ubuntu-24.04, emacs: "30.2" }
+          - { os: macos-15, emacs: "30.2" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: purcell/setup-emacs@master
+        with: { version: "${{ matrix.emacs }}" }
+      - name: Sound card
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
+          pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=out rate=24000 channels=1 format=s16le; pactl set-default-sink out
+          parec -d out.monitor --raw --format=s16le --rate=24000 --channels=1 > /tmp/emacs.raw & sleep 1
+      - run: |
+          emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile kanti-tts.el && rm kanti-tts.elc
+          emacs -Q --batch -L . -l cl-lib -l test/kanti-tts-test.el -f ert-run-tests-batch-and-exit
+      - if: runner.os == 'Linux'
+        run: python3 test/heard.py /tmp/emacs.raw 2
+      - name: What MELPA checks
+        if: matrix.emacs == '30.2'
+        run: |
+          emacs -Q --batch --eval "(progn (require 'package) (add-to-list 'package-archives '(\"melpa\" . \"https://melpa.org/packages/\")) (package-initialize) (package-refresh-contents) (package-install 'package-lint))" -l package-lint -f package-lint-batch-and-exit kanti-tts.el
+          emacs -Q --batch --eval "(checkdoc-file \"kanti-tts.el\")" 2>&1 | tee checkdoc.txt; test ! -s checkdoc.txt
+      - name: Install it the way the page says
+        if: matrix.emacs >= '29' && runner.os != 'Windows'
+        run: |
+          export HOME=$RUNNER_TEMP/h; mkdir $HOME; cd $HOME
+          emacs --batch --eval '(package-vc-install "https://github.com/kantiai/kanti-tts.el")'
+          emacs --batch -f package-initialize --eval '(progn (kanti-tts-write-wav "Your coffee is ready." "coffee.wav") (princ (kanti-tts--program)))'
+          ls -l coffee.wav
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          Invoke-WebRequest https://ftp.gnu.org/gnu/emacs/windows/emacs-30/emacs-30.2.zip -OutFile $env:RUNNER_TEMP\e.zip
+          Expand-Archive $env:RUNNER_TEMP\e.zip $env:RUNNER_TEMP\e
+          & (Get-ChildItem $env:RUNNER_TEMP\e -Recurse -Filter emacs.exe | Select-Object -First 1).FullName -Q --batch -L . -l cl-lib -l test\kanti-tts-test.el --eval "(ert-run-tests-batch-and-exit '(not (or \`"kanti-plays\`" \`"kanti-compilation\`")))"
+  picture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq emacs-gtk xvfb openbox imagemagick x11-apps >/dev/null
+          printf '#!/bin/sh\nsleep 3\n' > /tmp/play; chmod +x /tmp/play
+          export DISPLAY=:9; Xvfb :9 -screen 0 1500x900x24 & sleep 2; openbox & sleep 1
+          emacs -Q --geometry 90x26 -L . -l kanti-tts --eval '(setq kanti-tts-player (list "/tmp/play"))' -l test/picture.el &
+          sleep 9; import -window root preview.png
+      - uses: actions/upload-artifact@v4
+        with: { name: picture, path: preview.png }

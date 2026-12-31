@@ -1,0 +1,98 @@
+;;; kanti-tts-test.el --- Tests in the real Emacs -*- lexical-binding: t; -*-
+;;; Code:
+(require 'ert)
+(require 'compile)
+(require 'flymake)
+(require 'kanti-tts)
+
+(defconst kanti-test--here (file-name-directory (or load-file-name buffer-file-name)))
+
+(defun kanti-test--wait ()
+  "Wait until nothing speaks."
+  (let ((end (+ (float-time) 60)))
+    (while (and (or kanti-tts--process kanti-tts--queue) (< (float-time) end))
+      (accept-process-output nil 0.05))
+    (should-not kanti-tts--process)))
+
+(defun kanti-test--fnv (file)
+  "Return the samples and the FNV-1a hash of the sound in the WAV FILE."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (goto-char 45)
+    (let ((h #x811C9DC5))
+      (while (not (eobp))
+        (setq h (logand #xFFFFFFFF (* (logxor h (char-after)) #x01000193)))
+        (forward-char 1))
+      (list (/ (- (point-max) 45) 2) h))))
+
+(ert-deftest kanti-fifty-sentences ()
+  (let ((wav (make-temp-file "kanti tëst " nil ".wav")) (n 0)
+        (say (split-string (with-temp-buffer (insert-file-contents (concat kanti-test--here "sentences.txt")) (buffer-string)) "\n" t))
+        (want (split-string (with-temp-buffer (insert-file-contents (concat kanti-test--here "expected.txt")) (buffer-string)) "\n" t)))
+    (should (= 50 (length say) (length want)))
+    (dolist (text say)
+      (kanti-tts-write-wav text wav)
+      (let ((got (kanti-test--fnv wav)) (line (pop want)))
+        (should (string-match-p (regexp-quote (format "%08x" (cadr got))) (downcase line)))
+        (setq n (1+ n))))
+    (delete-file wav)
+    (message "%d of 50 sentences match, sample for sample" n)))
+
+(ert-deftest kanti-reads-region-paragraph-and-error ()
+  (with-temp-buffer
+    (insert "First paragraph here.\n\nYour coffee is ready.\n\nLast one.\n")
+    (goto-char (point-min)) (search-forward "coffee")
+    (let (said)
+      (cl-letf (((symbol-function 'kanti-tts-speak) (lambda (text) (push (string-trim text) said))))
+        (kanti-tts-read-dwim)
+        (kanti-tts-read-error)
+        (setq-local flymake-mode t)
+        (cl-letf (((symbol-function 'flymake-diagnostics)
+                   (lambda (&rest _) (list (flymake-make-diagnostic (current-buffer) 1 5 :error "missing semicolon")))))
+          (kanti-tts-read-error)))
+      (should (equal (nreverse said) '("Your coffee is ready." "No error on this line." "Line 3. missing semicolon"))))))
+
+(ert-deftest kanti-long-text-in-pieces ()
+  (let ((pieces (kanti-tts--pieces (mapconcat #'identity (make-list 60 "This is a sentence.") "\n"))))
+    (should (> (length pieces) 3))
+    (should (cl-every (lambda (p) (and (<= (length p) 300) (string-suffix-p "." p))) pieces))
+    (should (= 60 (cl-count ?. (apply #'concat pieces)))))
+  (should-not (kanti-tts--pieces " \n "))
+  (should (= 1000 (length (apply #'concat (kanti-tts--pieces (make-string 1000 ?a)))))))
+
+(ert-deftest kanti-plays-in-order-and-cleans-up ()
+  (let ((before (directory-files temporary-file-directory nil "\\`kanti-tts-")))
+    (kanti-tts-speak "Your coffee is ready.")
+    (kanti-tts-speak "-5 degrees outside.")
+    (kanti-test--wait)
+    (should (equal before (directory-files temporary-file-directory nil "\\`kanti-tts-")))))
+
+(ert-deftest kanti-stop-is-immediate ()
+  (kanti-tts-speak (apply #'concat (make-list 40 "This text is far too long to hear. ")))
+  (sleep-for 1)
+  (kanti-tts-stop)
+  (should-not kanti-tts--queue)
+  (sleep-for 0.3)
+  (should-not (directory-files temporary-file-directory nil "\\`kanti-tts-")))
+
+(ert-deftest kanti-errors-say-what-to-do ()
+  (should-error (kanti-tts-speak "  ") :type 'user-error)
+  (let ((kanti-tts-program "/no/such/program")) (should-error (kanti-tts-speak "Hello.") :type 'user-error))
+  (should-error (kanti-tts-write-wav "Hello." "/no/such/folder/x.wav")))
+
+(ert-deftest kanti-compilation ()
+  (let (said (kanti-tts-compilation-seconds 1))
+    (cl-letf (((symbol-function 'kanti-tts-speak) (lambda (text) (push text said))))
+      (kanti-tts-compilation-mode 1)
+      (dolist (command '("sleep 2" "sleep 2; exit 3" "true"))
+        (let* ((buffer (compile command)) (end (+ (float-time) 20)))
+          (while (and (process-live-p (get-buffer-process buffer)) (< (float-time) end))
+            (accept-process-output nil 0.05))
+          (accept-process-output nil 0.2)))
+      (kanti-tts-compilation-mode -1))
+    (should (= 2 (length said)))
+    (should (string-match-p "\\`Compilation finished after 2 seconds\\.\\'" (cadr said)))
+    (should (string-match-p "\\`Compilation failed after 2 seconds\\.\\'" (car said)))))
+
+;;; kanti-tts-test.el ends here
