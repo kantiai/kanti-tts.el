@@ -34,7 +34,7 @@
     (dolist (text say)
       (kanti-tts-write-wav text wav)
       (let ((got (kanti-test--fnv wav)) (line (pop want)))
-        (should (string-match-p (regexp-quote (format "%08x" (cadr got))) (downcase line)))
+        (should (string-suffix-p (format " %d %d" (car got) (cadr got)) line))
         (setq n (1+ n))))
     (delete-file wav)
     (message "%d of 50 sentences match, sample for sample" n)))

@@ -48,7 +48,7 @@ jobs:
       - run: |
           Invoke-WebRequest https://ftp.gnu.org/gnu/emacs/windows/emacs-30/emacs-30.2.zip -OutFile $env:RUNNER_TEMP\e.zip
           Expand-Archive $env:RUNNER_TEMP\e.zip $env:RUNNER_TEMP\e
-          & (Get-ChildItem $env:RUNNER_TEMP\e -Recurse -Filter emacs.exe | Select-Object -First 1).FullName -Q --batch -L . -l cl-lib -l test\kanti-tts-test.el --eval "(ert-run-tests-batch-and-exit '(not (or \`"kanti-plays\`" \`"kanti-compilation\`")))"
+          & (Get-ChildItem $env:RUNNER_TEMP\e -Recurse -Filter emacs.exe | Select-Object -First 1).FullName -Q --batch -L . -l cl-lib -l test\kanti-tts-test.el -l test\windows.el
   picture:
     runs-on: ubuntu-24.04
     steps:
